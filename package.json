@@ -1,0 +1,47 @@
+{
+  "name": "el-color-que-perdi",
+  "private": true,
+  "version": "1.0.0",
+  "description": "El Color Que Perdí — Videojuego 2D narrativo Hi-Bit Pixel Art inspirado en el Día de Muertos y los 5 senderos del Mictlán",
+  "author": "Ingeniería en Diseño",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "electron:dev": "vite & electron .",
+    "build:exe": "npm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.7.2",
+    "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.elcolorqueperdi.game",
+    "productName": "El Color Que Perdi",
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    }
+  }
+}
