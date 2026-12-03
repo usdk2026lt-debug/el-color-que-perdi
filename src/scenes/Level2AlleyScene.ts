@@ -17,6 +17,7 @@ import { MemoryPhoto } from '../entities/MemoryPhoto';
 import { ShadowEnemy } from '../entities/ShadowEnemy';
 import { GameState } from '../state/GameState';
 import { DEPTH } from '../systems/Depths';
+import { EasterEggController } from '../systems/EasterEggSystem';
 import {
   LevelBuilder,
   LooseTileHazard,
@@ -43,6 +44,7 @@ export class Level2AlleyScene extends Phaser.Scene {
   private chispa!: Chispa;
   private photo!: MemoryPhoto;
   private backdrop!: DynamicBackdropController;
+  private easterEggs!: EasterEggController;
 
   private shadows: ShadowEnemy[] = [];
   private fragilePlatforms: FragilePlatform[] = [];
@@ -100,8 +102,9 @@ export class Level2AlleyScene extends Phaser.Scene {
     SoundManager.setTension(0.55);
     SoundManager.playMusic('level2');
 
-    // 5-Layer Dynamic Dusk Backdrop + Low Mist
+    // 5-Layer Dynamic Dusk Backdrop + Low Mist + Living-Boy Easter Eggs
     this.backdrop = ArchitectureFactory.createDynamicBackdrop(this, 'dusk', this.worldW);
+    this.easterEggs = new EasterEggController(this);
     this.buildNocturnalColonialAlleys();
 
     const platforms = this.physics.add.staticGroup();
@@ -430,6 +433,14 @@ export class Level2AlleyScene extends Phaser.Scene {
     for (const [x1, y1, x2, y2, sag] of spans) {
       this.backdrop.addAnchoredPapelSpan(x1, y1, x2, y2, sag);
     }
+
+    // Subtle "Living Boy in a Town of Souls" Easter Eggs (zero colliders!)
+    this.easterEggs.addLevel2LivingMirror(this.props, 1198, 238); // Reflects ONLY Emiliano + warm heartbeat!
+    this.easterEggs.addRooftopBlackCat(1238, 90); // Black cat with blinking golden tracking eyes!
+    this.easterEggs.addRooftopBlackCat(2898, 90);
+    this.easterEggs.addWindowSpirit(489, 139);
+    this.easterEggs.addWindowSpirit(1391, 139);
+    this.easterEggs.addWindowSpirit(2825, 139);
   }
 
   private applyHeartLoss(sourceX: number, sourceY: number): void {
@@ -491,6 +502,7 @@ export class Level2AlleyScene extends Phaser.Scene {
     const dt = delta / 1000;
 
     this.backdrop.update(time, delta);
+    this.easterEggs.update(time, delta, this.emiliano);
 
     for (const ff of this.fireflies) {
       ff.img.y = ff.baseY + Math.sin(time * 0.0025 + ff.phase) * 6;

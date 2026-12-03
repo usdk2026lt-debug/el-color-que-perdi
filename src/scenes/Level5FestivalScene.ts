@@ -15,6 +15,7 @@ import { MemoryPhoto } from '../entities/MemoryPhoto';
 import { ShadowEnemy } from '../entities/ShadowEnemy';
 import { GameState } from '../state/GameState';
 import { DEPTH } from '../systems/Depths';
+import { EasterEggController } from '../systems/EasterEggSystem';
 import { LevelBuilder, WindUpdraft } from '../systems/LevelBuilder';
 import { UIOverlay } from '../ui/UIOverlay';
 
@@ -30,13 +31,6 @@ interface FloatingParticle {
   img: Phaser.GameObjects.Image;
   vx: number;
   vy: number;
-  phase: number;
-}
-
-interface ConstellationPolaroid {
-  card: Phaser.GameObjects.Image;
-  halo: Phaser.GameObjects.Image;
-  baseY: number;
   phase: number;
 }
 
@@ -56,10 +50,10 @@ export class Level5FestivalScene extends Phaser.Scene {
   private chispa!: Chispa;
   private photo!: MemoryPhoto;
   private backdrop!: DynamicBackdropController;
+  private easterEggs!: EasterEggController;
 
   private streetCandles: StreetCandle[] = [];
   private petals: FloatingParticle[] = [];
-  private constellationCards: ConstellationPolaroid[] = [];
   private fragilePlatforms: FragilePlatform[] = [];
   private windUpdrafts: WindUpdraft[] = [];
   private shadows: ShadowEnemy[] = [];
@@ -93,7 +87,6 @@ export class Level5FestivalScene extends Phaser.Scene {
 
     this.streetCandles = [];
     this.petals = [];
-    this.constellationCards = [];
     this.fragilePlatforms = [];
     this.windUpdrafts = [];
     this.shadows = [];
@@ -120,8 +113,9 @@ export class Level5FestivalScene extends Phaser.Scene {
     SoundManager.setTension(0.25);
     SoundManager.playMusic('level5');
 
-    // 5-Layer Fiesta Backdrop with rising Globos de Cantoya & distant horizon fireworks!
+    // 5-Layer Fiesta Backdrop with rising Globos de Cantoya, distant fireworks & Easter Eggs!
     this.backdrop = ArchitectureFactory.createDynamicBackdrop(this, 'fiesta', this.worldW);
+    this.easterEggs = new EasterEggController(this);
     this.buildZocaloAndPaseoDeLuz();
 
     const platforms = this.physics.add.staticGroup();
@@ -419,6 +413,13 @@ export class Level5FestivalScene extends Phaser.Scene {
     for (const [x1, y1, x2, y2, sag] of fiestaSpans) {
       this.backdrop.addAnchoredPapelSpan(x1, y1, x2, y2, sag);
     }
+
+    // Subtle "Living Boy in a Town of Souls" Easter Eggs in the Zócalo (zero colliders!)
+    this.easterEggs.addSpectralXolo(88, 238); // Spectral Xoloitzcuintle welcoming at Zócalo Portal!
+    this.easterEggs.addLevel5MuralAndBalconySpirit(this.props, 214, 212, 894, 162, 238);
+    this.easterEggs.addWindowSpirit(58, 146);
+    this.easterEggs.addWindowSpirit(282, 146);
+    this.easterEggs.addWindowSpirit(798, 146);
   }
 
   /**
@@ -512,50 +513,27 @@ export class Level5FestivalScene extends Phaser.Scene {
   }
 
   private showFinalCollageAndCredits(): void {
-    // Beat 3: Constellation of Memories — 5 High-Res Polaroids floating gently in a warm haloed arc!
-    const arcPositions: Array<[number, number, number]> = [
-      [66, 68, -0.09],
-      [152, 54, -0.045],
-      [240, 48, 0],
-      [328, 54, 0.045],
-      [414, 68, 0.09]
-    ];
-
-    arcPositions.forEach(([px, py, rot], idx) => {
-      const id = idx + 1;
+    // Soft additive canvas halos glowing behind the 5 strict 4:3 (128x96) DOM Polaroids!
+    for (const [hx, hy] of [
+      [72, 46],
+      [156, 44],
+      [240, 42],
+      [324, 44],
+      [408, 46]
+    ]) {
       const halo = this.add
-        .image(px, py, 'warm_glow_circle')
+        .image(hx, hy, 'warm_glow_circle')
         .setScrollFactor(0)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(DEPTH.FG_SILHOUETTE + 1)
-        .setScale(1.15)
+        .setScale(1.1)
         .setAlpha(0);
-
-      const card = this.add
-        .image(px, py + 14, `portrait_color_${id}`)
-        .setScrollFactor(0)
-        .setDepth(DEPTH.FG_SILHOUETTE + 2)
-        .setScale(0.54)
-        .setRotation(rot)
-        .setAlpha(0);
-
-      this.tweens.add({
-        targets: card,
-        y: py,
-        alpha: 1,
-        duration: 680,
-        delay: idx * 140,
-        ease: 'Cubic.easeOut'
-      });
       this.tweens.add({
         targets: halo,
-        alpha: 0.55,
-        duration: 680,
-        delay: idx * 140
+        alpha: 0.48,
+        duration: 750
       });
-
-      this.constellationCards.push({ card, halo, baseY: py, phase: idx * 1.1 });
-    });
+    }
 
     const restartAll = () => {
       SoundManager.playUiConfirm();
@@ -568,11 +546,10 @@ export class Level5FestivalScene extends Phaser.Scene {
       });
     };
 
-    this.time.delayedCall(620, () => {
-      UIOverlay.renderFinaleCredits(restartAll);
-      this.input.keyboard?.once('keydown-SPACE', restartAll);
-      this.input.keyboard?.once('keydown-ENTER', restartAll);
-    });
+    // Renders the 5 crisp, zero-distortion 4:3 Polaroids + quote + official credits in DOM overlay!
+    UIOverlay.renderFinaleCredits(restartAll);
+    this.input.keyboard?.once('keydown-SPACE', restartAll);
+    this.input.keyboard?.once('keydown-ENTER', restartAll);
   }
 
   public update(time: number, rawDelta: number): void {
@@ -581,13 +558,7 @@ export class Level5FestivalScene extends Phaser.Scene {
     this.pulse += dt * 4.5;
 
     this.backdrop.update(time, delta);
-
-    for (const cc of this.constellationCards) {
-      cc.phase += dt * 2.1;
-      const ny = cc.baseY + Math.sin(cc.phase) * 2.5;
-      cc.card.y = ny;
-      cc.halo.y = ny;
-    }
+    this.easterEggs.update(time, delta, this.emiliano);
 
     for (const p of this.petals) {
       p.phase += dt * 2.4;

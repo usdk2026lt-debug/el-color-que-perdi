@@ -12,6 +12,7 @@ import { MemoryPhoto } from '../entities/MemoryPhoto';
 import { ShadowEnemy } from '../entities/ShadowEnemy';
 import { GameState } from '../state/GameState';
 import { DEPTH } from '../systems/Depths';
+import { EasterEggController } from '../systems/EasterEggSystem';
 import { LevelBuilder } from '../systems/LevelBuilder';
 import { UIOverlay } from '../ui/UIOverlay';
 
@@ -26,6 +27,7 @@ export class Level1HouseScene extends Phaser.Scene {
   private chispa!: Chispa;
   private photo!: MemoryPhoto;
   private backdrop!: DynamicBackdropController;
+  private easterEggs!: EasterEggController;
 
   private props: InspectableProp[] = [];
   private checkpoint!: CheckpointCandle;
@@ -74,9 +76,10 @@ export class Level1HouseScene extends Phaser.Scene {
     SoundManager.setTension(0.15);
     SoundManager.playMusic('level1');
 
-    // 5-Layer Dynamic Monochrome Backdrop + Low Ground Fog
+    // 5-Layer Dynamic Monochrome Backdrop + Low Ground Fog + Living-Boy Easter Eggs
     this.backdrop = ArchitectureFactory.createDynamicBackdrop(this, 'mono', this.worldW);
     this.backdrop.registerLampMoths(this.altarX, this.altarY - 10, 2);
+    this.easterEggs = new EasterEggController(this, { coldBreath: true });
 
     this.buildMonochromeColonialVillage();
 
@@ -241,6 +244,14 @@ export class Level1HouseScene extends Phaser.Scene {
     this.backdrop.addAnchoredPapelSpan(552, 150, 616, 126, 8);
     // 2) Portales gap from `portales_arches` right wall (1772, 124) to `casona_2story` left wall (1838, 114)
     this.backdrop.addAnchoredPapelSpan(1772, 124, 1838, 114, 8);
+
+    // Subtle "Living Boy in a Town of Souls" Easter Eggs (100% decorative / [E], zero colliders!)
+    this.easterEggs.addLevel1EntranceSign(this.props, 424, 238);
+    this.easterEggs.addStoppedClock(1418, 126); // Frozen at 12:00 on the Plaza Arch!
+    this.easterEggs.addSpectralXolo(1624, 238); // Spectral Xoloitzcuintle under the first Portal!
+    this.easterEggs.addWindowSpirit(462, 191);
+    this.easterEggs.addWindowSpirit(1041, 139);
+    this.easterEggs.addWindowSpirit(1871, 139);
   }
 
   private awakenChispaCutscene(): void {
@@ -293,6 +304,7 @@ export class Level1HouseScene extends Phaser.Scene {
     const delta = Math.min(rawDelta, 33);
 
     this.backdrop.update(time, delta);
+    this.easterEggs.update(time, delta, this.emiliano);
 
     this.pulseTime += delta * 0.005;
     this.altarHalo.setScale(
