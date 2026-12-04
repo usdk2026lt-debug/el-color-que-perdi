@@ -74,6 +74,7 @@ export class MemoryRevealScene extends Phaser.Scene {
   }
 
   public create(): void {
+    UIOverlay.setHudVisible(false);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.tweens.killAll();
       this.time.removeAllEvents();

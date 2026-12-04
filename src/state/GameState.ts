@@ -35,6 +35,7 @@ class GameStateManager extends Phaser.Events.EventEmitter {
   public heartsVisible = false;
   public debugHitboxes = false;
   public isTouchDevice = false;
+  public touchControlsMode: 'auto' | 'off' = 'auto';
 
   public dashReadyRatio = 1;
   public pulseReadyRatio = 1;
@@ -53,12 +54,9 @@ class GameStateManager extends Phaser.Events.EventEmitter {
 
   constructor() {
     super();
-    if (typeof window !== 'undefined') {
-      this.isTouchDevice =
-        'ontouchstart' in window ||
-        navigator.maxTouchPoints > 0 ||
-        window.matchMedia('(pointer: coarse)').matches;
-    }
+    // Always start with touch controls disabled; UIOverlay only enables them after a real
+    // touchstart on a genuine `(pointer: coarse) and (hover: none)` mobile/tablet device!
+    this.isTouchDevice = false;
   }
 
   public startNewGame(): void {
@@ -164,6 +162,15 @@ class GameStateManager extends Phaser.Events.EventEmitter {
   public togglePause(): boolean {
     this.setPaused(!this.paused);
     return this.paused;
+  }
+
+  public toggleTouchControlsMode(): 'auto' | 'off' {
+    this.touchControlsMode = this.touchControlsMode === 'auto' ? 'off' : 'auto';
+    if (this.touchControlsMode === 'off') {
+      this.resetTouch();
+    }
+    this.emit('touch-mode-changed', this.touchControlsMode);
+    return this.touchControlsMode;
   }
 
   public updateCooldowns(dashRatio: number, pulseRatio: number): void {

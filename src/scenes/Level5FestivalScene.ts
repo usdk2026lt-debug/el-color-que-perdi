@@ -431,6 +431,7 @@ export class Level5FestivalScene extends Phaser.Scene {
   private startClosingCinematic(): void {
     this.finaleStarted = true;
     UIOverlay.hideWorldPrompt();
+    UIOverlay.setHudVisible(false);
     this.emiliano.controlsLocked = true;
     GameState.setHeartsVisible(false);
     SoundManager.setTension(0);

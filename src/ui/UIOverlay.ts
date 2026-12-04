@@ -178,6 +178,26 @@ const OVERLAY_CSS = `
     image-rendering: crisp-edges;
     border: 1px solid #5c4738;
   }
+  .ui-touch-btn {
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 12, 32, 0.55);
+    border: 1.5px solid rgba(251, 191, 36, 0.55);
+    border-radius: 10px;
+    color: #fff8e7;
+    font-weight: 700;
+    font-size: clamp(13px, 2.4vw, 18px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  }
+  .ui-touch-btn:active {
+    background: rgba(245, 158, 11, 0.38);
+    border-color: #fde047;
+  }
 `;
 
 interface CachedHudRefs {
@@ -198,6 +218,7 @@ class DOMOverlayManager {
 
   private hudLayer: HTMLDivElement | null = null;
   private hudRefs: CachedHudRefs | null = null;
+  private touchControlsEl: HTMLDivElement | null = null;
   private quoteBox: HTMLDivElement | null = null;
   private thoughtBox: HTMLDivElement | null = null;
   private worldPromptEl: HTMLDivElement | null = null;
@@ -208,6 +229,16 @@ class DOMOverlayManager {
   private quoteInterval: number | null = null;
   private quoteTimeout: number | null = null;
   private thoughtTimeout: number | null = null;
+  private introTypingTimer: number | null = null;
+
+  // Strict Touch Controls Detection State:
+  // - Always starts hidden (`display: none`).
+  // - Shown ONLY after a real `touchstart` on `(pointer: coarse) and (hover: none)` AND zero physical keys pressed.
+  // - Any physical `keydown` permanently disables touch controls for the entire session!
+  private inputListenersBound = false;
+  private realTouchConfirmed = false;
+  private physicalKeyDetected = false;
+  private activeGameplay = false;
 
   private ensureDomBootstrapped(): HTMLElement {
     // Remove any legacy external font link if present; 100% offline zero-network!
@@ -286,6 +317,9 @@ class DOMOverlayManager {
     `;
     this.root.appendChild(this.pauseModal);
 
+    this.buildTouchControlsOverlay();
+    this.bindStrictInputModeListeners();
+
     const syncBounds = () => this.alignWithCanvas();
     window.addEventListener('resize', syncBounds);
     window.setInterval(syncBounds, 500);
@@ -294,10 +328,145 @@ class DOMOverlayManager {
     GameState.on('state-updated', () => this.syncHud());
     GameState.on('mute-changed', () => this.syncHud());
     GameState.on('pause-changed', (paused: boolean) => this.renderPauseModal(paused));
+    GameState.on('touch-mode-changed', () => this.syncTouchControlsVisibility());
     GameState.on('abuelita-quote', (quote: string) => this.showAbuelitaWhisper(quote));
     GameState.on('memory-thought', (p: { title: string; text: string }) =>
       this.showMemoryToast(p.title, p.text)
     );
+  }
+
+  private isGenuineCoarseTouchScreen(): boolean {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+  }
+
+  private bindStrictInputModeListeners(): void {
+    if (this.inputListenersBound || typeof window === 'undefined') return;
+    this.inputListenersBound = true;
+
+    window.addEventListener(
+      'touchstart',
+      () => {
+        if (this.physicalKeyDetected) return;
+        if (this.isGenuineCoarseTouchScreen()) {
+          this.realTouchConfirmed = true;
+          GameState.isTouchDevice = true;
+          this.syncTouchControlsVisibility();
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      'keydown',
+      () => {
+        this.physicalKeyDetected = true;
+        this.realTouchConfirmed = false;
+        GameState.isTouchDevice = false;
+        GameState.resetTouch();
+        this.syncTouchControlsVisibility();
+      },
+      { capture: true }
+    );
+  }
+
+  private buildTouchControlsOverlay(): void {
+    if (!this.root) return;
+
+    const wrap = document.createElement('div');
+    wrap.id = 'ui-touch-controls';
+    // Strictly hidden (`display:none`) at startup on ALL devices!
+    wrap.style.cssText = 'position:absolute; inset:0; pointer-events:none; display:none; z-index:25;';
+
+    const makeTouchBtn = (
+      label: string,
+      css: string,
+      onDown: () => void,
+      onUp: () => void
+    ): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ui-touch-btn';
+      btn.textContent = label;
+      btn.style.cssText = `position:absolute; ${css}`;
+      btn.addEventListener(
+        'touchstart',
+        (ev) => {
+          ev.preventDefault();
+          onDown();
+        },
+        { passive: false }
+      );
+      const release = (ev: TouchEvent) => {
+        ev.preventDefault();
+        onUp();
+      };
+      btn.addEventListener('touchend', release, { passive: false });
+      btn.addEventListener('touchcancel', release, { passive: false });
+      return btn;
+    };
+
+    // Left D-Pad
+    wrap.appendChild(
+      makeTouchBtn('◀', 'left:3%; bottom:12%; width:48px; height:48px;', () => (GameState.touch.left = true), () => (GameState.touch.left = false))
+    );
+    wrap.appendChild(
+      makeTouchBtn('▶', 'left:15%; bottom:12%; width:48px; height:48px;', () => (GameState.touch.right = true), () => (GameState.touch.right = false))
+    );
+    wrap.appendChild(
+      makeTouchBtn('▲', 'left:9%; bottom:25%; width:46px; height:44px;', () => (GameState.touch.up = true), () => (GameState.touch.up = false))
+    );
+    wrap.appendChild(
+      makeTouchBtn('▼', 'left:9%; bottom:2%; width:46px; height:42px;', () => (GameState.touch.down = true), () => (GameState.touch.down = false))
+    );
+
+    // Right Action Buttons
+    wrap.appendChild(
+      makeTouchBtn(
+        'Saltar',
+        'right:3%; bottom:9%; width:64px; height:60px;',
+        () => {
+          GameState.touch.jumpHeld = true;
+          GameState.touch.jumpJustPressed = true;
+        },
+        () => {
+          GameState.touch.jumpHeld = false;
+        }
+      )
+    );
+    wrap.appendChild(
+      makeTouchBtn('Impulso', 'right:14%; bottom:8%; width:58px; height:46px; font-size:12px;', () => (GameState.touch.dashJustPressed = true), () => {})
+    );
+    wrap.appendChild(
+      makeTouchBtn('Luz', 'right:4%; bottom:26%; width:54px; height:44px; font-size:12px;', () => (GameState.touch.pulseJustPressed = true), () => {})
+    );
+    wrap.appendChild(
+      makeTouchBtn('E', 'right:14%; bottom:25%; width:46px; height:42px;', () => (GameState.touch.inspectJustPressed = true), () => {})
+    );
+
+    this.touchControlsEl = wrap;
+    this.root.appendChild(wrap);
+  }
+
+  public syncTouchControlsVisibility(): void {
+    if (!this.touchControlsEl) return;
+
+    const shouldShow =
+      this.activeGameplay &&
+      !GameState.paused &&
+      GameState.touchControlsMode === 'auto' &&
+      this.realTouchConfirmed &&
+      !this.physicalKeyDetected &&
+      this.isGenuineCoarseTouchScreen();
+
+    if (shouldShow) {
+      this.touchControlsEl.style.display = 'block';
+    } else {
+      if (this.touchControlsEl.style.display !== 'none') {
+        GameState.resetTouch();
+      }
+      this.touchControlsEl.style.display = 'none';
+    }
   }
 
   /**
@@ -413,6 +582,10 @@ class DOMOverlayManager {
   }
 
   public clearScreenLayer(): void {
+    if (this.introTypingTimer !== null) {
+      window.clearInterval(this.introTypingTimer);
+      this.introTypingTimer = null;
+    }
     if (this.screenLayer) {
       this.screenLayer.innerHTML = '';
       this.screenLayer.style.pointerEvents = 'none';
@@ -422,6 +595,9 @@ class DOMOverlayManager {
   }
 
   public setHudVisible(visible: boolean): void {
+    this.activeGameplay = visible;
+    this.syncTouchControlsVisibility();
+
     if (!this.hudLayer) return;
     this.hudLayer.style.display = visible ? 'block' : 'none';
     if (!visible) {
@@ -690,59 +866,91 @@ class DOMOverlayManager {
     onAdvance: () => void
   ): { finishTyping: () => boolean } {
     this.setHudVisible(false);
-    this.clearScreenLayer();
+    if (this.introTypingTimer !== null) {
+      window.clearInterval(this.introTypingTimer);
+      this.introTypingTimer = null;
+    }
     if (!this.screenLayer) return { finishTyping: () => false };
 
     this.screenLayer.style.pointerEvents = 'auto';
 
-    const card = document.createElement('div');
-    card.className = 'ui-glass-box ui-interactive';
-    card.style.cssText = `
-      position:absolute; bottom:6%; left:50%; transform:translateX(-50%);
-      width:min(88%, 740px); padding:18px 24px; cursor:pointer;
-    `;
+    let card = document.getElementById('ui-intro-card') as HTMLDivElement | null;
+    let p = document.getElementById('ui-intro-text') as HTMLParagraphElement | null;
+    let dots = document.getElementById('ui-intro-dots') as HTMLDivElement | null;
 
-    const p = document.createElement('p');
-    p.style.cssText =
-      'font-size:clamp(16px, 1.65vw, 20px); line-height:1.55; font-weight:500; min-height:4.5em;';
+    if (!card || !p || !dots) {
+      this.clearScreenLayer();
+      this.screenLayer.style.pointerEvents = 'auto';
 
-    const bottomRow = document.createElement('div');
-    bottomRow.style.cssText =
-      'display:flex; justify-content:space-between; align-items:center; margin-top:10px;';
+      card = document.createElement('div');
+      card.id = 'ui-intro-card';
+      card.className = 'ui-glass-box ui-interactive';
+      card.style.cssText = `
+        position:absolute; bottom:3.6%; left:50%; transform:translateX(-50%);
+        width:min(88%, 740px); padding:13px 22px; cursor:pointer;
+        background:rgba(10, 8, 22, 0.85); backdrop-filter:blur(4px);
+      `;
 
-    const dots = document.createElement('div');
-    dots.style.cssText = 'display:flex; gap:8px;';
+      p = document.createElement('p');
+      p.id = 'ui-intro-text';
+      p.style.cssText =
+        'font-size:clamp(14px, 1.48vw, 18px); line-height:1.48; font-weight:500; min-height:3.2em; transition:opacity 0.25s ease;';
+
+      const bottomRow = document.createElement('div');
+      bottomRow.style.cssText =
+        'display:flex; justify-content:space-between; align-items:center; margin-top:8px;';
+
+      dots = document.createElement('div');
+      dots.id = 'ui-intro-dots';
+      dots.style.cssText = 'display:flex; gap:8px;';
+
+      const hint = document.createElement('span');
+      hint.style.cssText = 'font-size:clamp(12px, 1.15vw, 14px); color:#fde047; font-weight:600;';
+      hint.textContent = 'Continuar [Espacio / Clic] ▸';
+
+      bottomRow.appendChild(dots);
+      bottomRow.appendChild(hint);
+      card.appendChild(p);
+      card.appendChild(bottomRow);
+      this.screenLayer.appendChild(card);
+    }
+
+    dots.innerHTML = '';
     for (let i = 0; i < totalSlides; i++) {
       const d = document.createElement('span');
-      d.style.cssText = `width:9px;height:9px;border-radius:50%;background:${
-        i === slideIndex ? '#fde047' : '#475569'
-      };`;
+      const active = i === slideIndex;
+      d.style.cssText = `width:9px;height:9px;border-radius:50%;transition:all 0.3s ease;background:${
+        active ? '#fde047' : '#475569'
+      };box-shadow:${active ? '0 0 8px rgba(253,224,71,0.75)' : 'none'};`;
       dots.appendChild(d);
     }
 
-    const hint = document.createElement('span');
-    hint.style.cssText = 'font-size:clamp(13px, 1.2vw, 15px); color:#fde047; font-weight:600;';
-    hint.textContent = 'Continuar [Espacio / Clic] ▸';
+    p.style.opacity = '0.35';
+    p.textContent = '';
+    window.requestAnimationFrame(() => {
+      if (p) p.style.opacity = '1';
+    });
 
-    bottomRow.appendChild(dots);
-    bottomRow.appendChild(hint);
-    card.appendChild(p);
-    card.appendChild(bottomRow);
-    this.screenLayer.appendChild(card);
-
+    const textNode = p;
     let idx = 0;
-    const timer = window.setInterval(() => {
+    this.introTypingTimer = window.setInterval(() => {
       idx++;
-      p.textContent = text.slice(0, idx);
+      textNode.textContent = text.slice(0, idx);
       if (idx % 3 === 0) SoundManager.playVoiceBlip();
-      if (idx >= text.length) window.clearInterval(timer);
+      if (idx >= text.length && this.introTypingTimer !== null) {
+        window.clearInterval(this.introTypingTimer);
+        this.introTypingTimer = null;
+      }
     }, 22);
 
     const finishTyping = (): boolean => {
       if (idx < text.length) {
-        window.clearInterval(timer);
+        if (this.introTypingTimer !== null) {
+          window.clearInterval(this.introTypingTimer);
+          this.introTypingTimer = null;
+        }
         idx = text.length;
-        p.textContent = text;
+        textNode.textContent = text;
         return true;
       }
       return false;
@@ -986,6 +1194,7 @@ class DOMOverlayManager {
   }
 
   private renderPauseModal(paused: boolean): void {
+    this.syncTouchControlsVisibility();
     if (!this.pauseModal) return;
     if (!paused) {
       this.pauseModal.style.display = 'none';
@@ -997,6 +1206,10 @@ class DOMOverlayManager {
       GameState.mode === 'reto'
         ? 'Modo Reto (Reinicia nivel al perder ♥♥♥)'
         : 'Modo Viaje Sereno (Reaparece en Checkpoints)';
+    const touchLabel =
+      GameState.touchControlsMode === 'auto'
+        ? 'Controles táctiles: Auto'
+        : 'Controles táctiles: Desactivados';
 
     this.pauseModal.innerHTML = `
       <div class="ui-glass-box" style="width:min(88%, 460px); padding:24px 28px; text-align:center;">
@@ -1008,6 +1221,9 @@ class DOMOverlayManager {
           <button id="pause-mode" class="ui-menu-btn" style="font-size:clamp(13px, 1.25vw, 16px);">
             [C] ${modeLabel}
           </button>
+          <button id="pause-touch" class="ui-menu-btn" style="font-size:clamp(13px, 1.2vw, 15px); color:#cbd5e1;">
+            ${touchLabel}
+          </button>
           <button id="pause-retry" class="ui-menu-btn">Reiniciar Sendero (R)</button>
           <button id="pause-title" class="ui-menu-btn" style="color:#fb923c;">Menú Principal (T)</button>
         </div>
@@ -1018,6 +1234,11 @@ class DOMOverlayManager {
     document.getElementById('pause-mode')?.addEventListener('click', () => {
       SoundManager.playUiMove();
       GameState.toggleDifficultyMode();
+      this.renderPauseModal(true);
+    });
+    document.getElementById('pause-touch')?.addEventListener('click', () => {
+      SoundManager.playUiMove();
+      GameState.toggleTouchControlsMode();
       this.renderPauseModal(true);
     });
     document.getElementById('pause-retry')?.addEventListener('click', () => {
